@@ -17,22 +17,17 @@ jobs:
         uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '17'
-
-      
+          java-version: '17'      
 - name: Setup Android SDK
   uses: android-actions/setup-android@v3
   with:
     cmdline-tools-version: 11076708
     accept-android-sdk-licenses: true
-
 - name: Install SDK packages
   run: |
     sdkmanager --install "platform-tools"
     sdkmanager --install "platforms;android-35"
     sdkmanager --install "build-tools;35.0.0"
-
-
       - name: Extract source ZIP
         run: |
           ZIP_FILE=$(find . -maxdepth 2 -type f -iname '*.zip' | head -n 1)
