@@ -21,44 +21,60 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      
       - name: Configure Android SDK
+        shell: bash
         run: |
-          echo "ANDROID_HOME=/usr/local/lib/android/sdk" >> "$GITHUB_ENV"
-          echo "ANDROID_SDK_ROOT=/usr/local/lib/android/sdk" >> "$GITHUB_ENV"
+          set -e
 
-          SDKMANAGER=$(find /usr/local/lib/android/sdk/cmdline-tools \
-            -type f -name sdkmanager | sort -V | tail -n 1)
+          export ANDROID_HOME=/usr/local/lib/android/sdk
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
 
-          if [ -z "$SDKMANAGER" ]; then
-            echo "ERROR: sdkmanager not found on GitHub runner"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
+
+          if [ ! -d "$ANDROID_HOME/cmdline-tools" ]; then
+            echo "ERROR: Android command-line tools directory not found"
             exit 1
           fi
 
+          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" \
+            -type f -name sdkmanager | sort -V | tail -n 1)
+
+          if [ -z "$SDKMANAGER" ]; then
+            echo "ERROR: sdkmanager executable not found"
+            exit 1
+          fi
+
+          chmod +x "$SDKMANAGER"
+
           echo "SDKMANAGER=$SDKMANAGER" >> "$GITHUB_ENV"
-          echo "Using: $SDKMANAGER"
+          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+
+          echo "Found SDK Manager: $SDKMANAGER"
 
       - name: Install SDK packages
+        shell: bash
         run: |
-          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses
-          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --install "platform-tools"
-          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --install "platforms;android-35"
-          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --install "build-tools;35.0.0"
+          set -e
 
-        
-        
-          
-          
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses < <(yes)
 
-      - name: Install SDK packages
-        run: |
-          sdkmanager --install "platform-tools"
-          sdkmanager --install "platforms;android-35"
-          sdkmanager --install "build-tools;35.0.0"
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" \
+            --install "platform-tools"
+
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" \
+            --install "platforms;android-35"
+
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" \
+            --install "build-tools;35.0.0"
 
       - name: Extract source ZIP
+        shell: bash
         run: |
+          set -e
+
           ZIP_FILE=$(find . -maxdepth 2 -type f -iname '*.zip' | head -n 1)
+
           if [ -z "$ZIP_FILE" ]; then
             echo "ERROR: Source ZIP not found"
             exit 1
@@ -68,6 +84,7 @@ jobs:
           unzip -q "$ZIP_FILE" -d extracted
 
           PROJECT_FILE=$(find extracted -name project.godot -print -quit)
+
           if [ -z "$PROJECT_FILE" ]; then
             echo "ERROR: project.godot not found in ZIP"
             exit 1
@@ -75,34 +92,68 @@ jobs:
 
           echo "PROJECT_DIR=$(dirname "$PROJECT_FILE")" >> "$GITHUB_ENV"
 
+          echo "Godot project found: $PROJECT_FILE"
+
       - name: Install Godot 4.7.2
+        shell: bash
         run: |
+          set -e
+
           VERSION=4.7.2
-          wget -q "https://github.com/godotengine/godot/releases/download/${VERSION}-stable/Godot_v${VERSION}-stable_linux.x86_64.zip" -O godot.zip
+
+          wget -q \
+            "https://github.com/godotengine/godot/releases/download/${VERSION}-stable/Godot_v${VERSION}-stable_linux.x86_64.zip" \
+            -O godot.zip
+
           unzip -q godot.zip
-          chmod +x Godot_v${VERSION}-stable_linux.x86_64
-          sudo mv Godot_v${VERSION}-stable_linux.x86_64 /usr/local/bin/godot
+
+          chmod +x "Godot_v${VERSION}-stable_linux.x86_64"
+
+          sudo mv "Godot_v${VERSION}-stable_linux.x86_64" /usr/local/bin/godot
+
+          godot --version
 
       - name: Install Android Export Templates
+        shell: bash
         run: |
+          set -e
+
           VERSION=4.7.2
-          wget -q "https://github.com/godotengine/godot/releases/download/${VERSION}-stable/Godot_v${VERSION}-stable_export_templates.tpz" -O templates.tpz
-          mkdir -p ~/.local/share/godot/export_templates/${VERSION}.stable
+
+          wget -q \
+            "https://github.com/godotengine/godot/releases/download/${VERSION}-stable/Godot_v${VERSION}-stable_export_templates.tpz" \
+            -O templates.tpz
+
+          mkdir -p "$HOME/.local/share/godot/export_templates/${VERSION}.stable"
+
           unzip -q templates.tpz -d /tmp/godot_templates
-          cp -r /tmp/godot_templates/templates/* ~/.local/share/godot/export_templates/${VERSION}.stable/
+
+          cp -r /tmp/godot_templates/templates/* \
+            "$HOME/.local/share/godot/export_templates/${VERSION}.stable/"
 
       - name: Import project
+        shell: bash
         run: |
           godot --headless --editor --path "$PROJECT_DIR" --import
 
       - name: Validate project
+        shell: bash
         run: |
           godot --headless --path "$PROJECT_DIR" --quit-after 3
 
       - name: Export Android APK
+        shell: bash
         run: |
+          set -e
+
           mkdir -p build
-          godot --headless --path "$PROJECT_DIR" --export-debug Android build/DARK_FOREST_LIFE.apk
+
+          godot --headless \
+            --path "$PROJECT_DIR" \
+            --export-debug Android \
+            build/DARK_FOREST_LIFE.apk
+
+          test -s build/DARK_FOREST_LIFE.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
