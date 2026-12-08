@@ -142,10 +142,18 @@ jobs:
           echo "===== main.tscn lines 1-35 ====="
           nl -ba "$PROJECT_DIR/scenes/main.tscn" | sed -n '1,35p'
 
+      
+      - name: Inspect main scene
+        shell: bash
+        run: |
+          echo "===== main.tscn lines 1-35 ====="
+          nl -ba "$PROJECT_DIR/scenes/main.tscn" | sed -n '1,35p'
+
       - name: Validate project
         shell: bash
         run: |
           godot --headless --path "$PROJECT_DIR" --quit-after 3
+
         
         
           
