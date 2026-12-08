@@ -1,0 +1,80 @@
+
+name: DARK FOREST LIFE Android Build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install SDK
+        run: |
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Extract source ZIP
+        run: |
+          ZIP_FILE=$(find . -maxdepth 2 -type f -iname '*.zip' | head -n 1)
+          if [ -z "$ZIP_FILE" ]; then
+            echo "ERROR: Source ZIP not found"
+            exit 1
+          fi
+          mkdir -p extracted
+          unzip -q "$ZIP_FILE" -d extracted
+          PROJECT_FILE=$(find extracted -name project.godot -print -quit)
+          if [ -z "$PROJECT_FILE" ]; then
+            echo "ERROR: project.godot not found in ZIP"
+            exit 1
+          fi
+          echo "PROJECT_DIR=$(dirname "$PROJECT_FILE")" >> "$GITHUB_ENV"
+
+      - name: Install Godot 4.7.2
+        run: |
+          VERSION=4.7.2
+          wget -q "https://github.com/godotengine/godot/releases/download/${VERSION}-stable/Godot_v${VERSION}-stable_linux.x86_64.zip" -O godot.zip
+          unzip -q godot.zip
+          chmod +x Godot_v${VERSION}-stable_linux.x86_64
+          sudo mv Godot_v${VERSION}-stable_linux.x86_64 /usr/local/bin/godot
+
+      - name: Install Android Export Templates
+        run: |
+          VERSION=4.7.2
+          wget -q "https://github.com/godotengine/godot/releases/download/${VERSION}-stable/Godot_v${VERSION}-stable_export_templates.tpz" -O templates.tpz
+          mkdir -p ~/.local/share/godot/export_templates/${VERSION}.stable
+          unzip -q templates.tpz -d /tmp/godot_templates
+          cp -r /tmp/godot_templates/templates/* ~/.local/share/godot/export_templates/${VERSION}.stable/
+
+      - name: Import project
+        run: |
+          godot --headless --editor --path "$PROJECT_DIR" --import
+
+      - name: Validate project
+        run: |
+          godot --headless --path "$PROJECT_DIR" --quit-after 3
+
+      - name: Export Android APK
+        run: |
+          mkdir -p build
+          godot --headless --path "$PROJECT_DIR" --export-debug Android build/DARK_FOREST_LIFE.apk
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: DARK-FOREST-LIFE-APK
+          path: build/DARK_FOREST_LIFE.apk
+          if-no-files-found: error
